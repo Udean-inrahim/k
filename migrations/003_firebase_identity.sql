@@ -1,0 +1,10 @@
+ALTER TABLE users ADD COLUMN IF NOT EXISTS firebase_uid TEXT;
+CREATE UNIQUE INDEX IF NOT EXISTS users_firebase_uid_unique ON users(firebase_uid) WHERE firebase_uid IS NOT NULL;
+ALTER TABLE users ALTER COLUMN password_hash DROP NOT NULL;
+ALTER TABLE users ALTER COLUMN email_normalized DROP NOT NULL;
+ALTER TABLE users ALTER COLUMN email DROP NOT NULL;
+ALTER TABLE users ALTER COLUMN email_verified_at DROP NOT NULL;
+ALTER TABLE users DROP CONSTRAINT IF EXISTS users_email_normalized_key;
+DROP INDEX IF EXISTS users_email_normalized_key;
+CREATE UNIQUE INDEX IF NOT EXISTS users_legacy_email_unique ON users(email_normalized) WHERE firebase_uid IS NULL AND email_normalized IS NOT NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS users_firebase_email_unique ON users(email_normalized) WHERE firebase_uid IS NOT NULL AND email_normalized IS NOT NULL;

@@ -1,5 +1,13 @@
 import { useEffect, useMemo, useState } from 'react';
+import { onAuthStateChanged, reload, signOut } from 'firebase/auth';
+import { auth } from './lib/firebase.js';
 import { ArrowLeft, ArrowRight, Check, ChevronDown, Clock3, Code2, Cpu, Gem, Heart, House, Lightbulb, Menu, Monitor, Play, RotateCcw, Trophy, X } from 'lucide-react';
+import AuthForm from './components/AuthForm.jsx';
+import PasswordResetForm from './components/PasswordResetForm.jsx';
+import ExamView from './components/ExamView.jsx';
+import ExamResult from './components/ExamResult.jsx';
+import { apiRequest } from './lib/api.js';
+import { modes } from './modes.js';
 
 const quizSets = {
   quiz: {
@@ -262,11 +270,11 @@ const mediumQuestions = {
   ],
 };
 
-const modes = [
-  { id: 'quiz', name: 'Kuis teknologi', text: 'Uji pengetahuan dasar dunia teknologi.', icon: Cpu, tone: 'mode-blue', tag: '25 PERTANYAAN' },
-  { id: 'algorithm', name: 'Logika algoritma', text: 'Baca kode, pecahkan tantangan logika.', icon: Code2, tone: 'mode-pink', tag: '25 PERTANYAAN' },
-  { id: 'word', name: 'Tebak istilah', text: 'Kenali istilah teknologi dari petunjuk.', icon: Lightbulb, tone: 'mode-yellow', tag: '25 KATA' },
-];
+const modeDetails = {
+  quiz: { text: 'Latihan pengetahuan dasar dunia teknologi.', icon: Cpu, tone: 'mode-blue', tag: 'LATIHAN' },
+  algorithm: { text: 'Ujian 25 soal dengan batas waktu 30 menit.', icon: Code2, tone: 'mode-pink', tag: 'UJIAN · 30 MENIT' },
+  word: { text: 'Latihan mengenali istilah teknologi dari petunjuk.', icon: Lightbulb, tone: 'mode-yellow', tag: 'LATIHAN' },
+};
 
 const difficultySettings = {
   easy: { label: 'Mudah', audience: 'Pemula', lives: 3, points: 100 },
@@ -302,6 +310,12 @@ export default function App() {
   const [seconds, setSeconds] = useState(0);
   const [feedback, setFeedback] = useState(false);
   const [mobileNav, setMobileNav] = useState(false);
+  const [user, setUser] = useState(null);
+  const [authReady, setAuthReady] = useState(false);
+  const [authOpen, setAuthOpen] = useState(false);
+  const [resetToken, setResetToken] = useState(new URLSearchParams(window.location.search).get('oobCode'));
+  const [exam, setExam] = useState(null);
+  const [examError, setExamError] = useState('');
   const setPage = (page) => { setMode(page); setMobileNav(false); };
   const questions = roundQuestions;
   const current = questions[questionIndex];
@@ -313,6 +327,23 @@ export default function App() {
     const timer = window.setInterval(() => setSeconds((value) => value + 1), 1000);
     return () => window.clearInterval(timer);
   }, [mode, feedback]);
+
+  useEffect(() => {
+    if (!auth) { setUser(null); setAuthReady(true); return undefined; }
+    const unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
+      if (!firebaseUser) { setUser(null); setAuthReady(true); return; }
+      try {
+        await reload(firebaseUser);
+        const token = await firebaseUser.getIdToken(true);
+        const response = await fetch('/api/auth/session', { headers: { authorization: `Bearer ${token}` } });
+        if (!response.ok) throw new Error('Session lookup failed');
+        const result = await response.json();
+        setUser(result.user);
+      } catch { setUser(null); }
+      finally { setAuthReady(true); }
+    });
+    return unsubscribe;
+  }, []);
 
   function startGame(id) {
     setActiveMode(id); setPage('setup');
@@ -330,6 +361,20 @@ export default function App() {
     });
     setRoundQuestions(randomized);
     setQuestionIndex(0); setSelected(null); setLives(difficultySettings[difficulty].lives); setScore(0); setCorrectAnswers(0); setSeconds(0); setFeedback(false); setPage('playing');
+  }
+
+  async function beginExam() {
+    setExamError('');
+    try {
+      let result;
+      try { result = await apiRequest('/api/exams/attempts', { method: 'POST', body: {} }); }
+      catch (error) {
+        if (error.status !== 409 || !error.attemptId) throw error;
+        result = await apiRequest(`/api/exams/attempt?id=${encodeURIComponent(error.attemptId)}`);
+      }
+      setExam(result);
+      setPage('exam');
+    } catch (error) { setExamError(error.message); }
   }
 
   function finishGame(finalScore = score) {
@@ -364,23 +409,28 @@ export default function App() {
         <button className={mode === 'home' ? 'nav-link active' : 'nav-link'} onClick={goHome}><House size={16} /> Beranda</button>
         <a className="nav-link" href="#modes" onClick={(event) => { event.preventDefault(); goHome(); document.getElementById('modes')?.scrollIntoView({ behavior: 'smooth' }); }}><Play size={16} /> Mode permainan</a>
       </nav>
-      <div className="top-actions"><div className="top-score"><Gem size={15} fill="currentColor" /> <span>{scores.best}</span></div><button className="profile-button" onClick={() => setPage('profile')} aria-label="Lihat statistik pemain"><span className="profile-avatar">K</span><span>Pemain</span><ChevronDown size={14} /></button></div>
+      <div className="top-actions"><div className="top-score"><Gem size={15} fill="currentColor" /> <span>{scores.best}</span></div>{user ? <button className="profile-button" onClick={async () => { if (auth) await signOut(auth); setUser(null); }} aria-label="Keluar dari akun"><span className="profile-avatar">{user.email[0].toUpperCase()}</span><span>Keluar</span><ChevronDown size={14} /></button> : <button className="profile-button" onClick={() => setAuthOpen(true)}><span className="profile-avatar">?</span><span>Masuk</span></button>}</div>
     </header>
 
     <main>
-      {mode === 'setup' && <section className="result-area wrap"><div className="result-card"><button className="back-link" onClick={goHome}><ArrowLeft size={17} /> Kembali</button><p className="eyebrow">PILIH TINGKAT</p><h1>{quizSets[activeMode].title}</h1><p className="result-sub">25 soal acak · set soal menyesuaikan tingkat kemampuan.</p><div className="difficulty-options">{Object.entries(difficultySettings).map(([id, item]) => <button key={id} className={`button-secondary difficulty-option ${difficulty === id ? 'difficulty-selected' : ''}`} aria-pressed={difficulty === id} onClick={() => setDifficulty(id)}><strong>{item.label} · {item.audience}</strong><span>25 soal · {item.lives} nyawa · {item.points} poin per jawaban benar</span></button>)}</div><div className="result-actions"><button className="button-primary" onClick={beginGame}><Play size={17} /> Mulai permainan</button></div></div></section>}
+      {mode === 'setup' && activeMode === 'algorithm' && <section className="result-area wrap"><div className="result-card"><button className="back-link" onClick={goHome}><ArrowLeft size={17} /> Kembali</button><p className="eyebrow">UJIAN ALGORITMA</p><h1>Siap mengikuti ujian?</h1><p className="result-sub">25 soal, batas waktu 30 menit, nilai lulus 70/100. Jawaban tidak dapat diubah setelah tersimpan. Hasil tersimpan di akun.</p>{!authReady ? <p role="status">Memeriksa status akun...</p> : !user ? <button className="button-primary" onClick={() => setAuthOpen(true)}>Masuk untuk ujian</button> : !user.emailVerified ? <p role="status">Verifikasi email untuk membuka ujian.</p> : <button className="button-primary" onClick={beginExam}><Play size={17} /> Mulai ujian</button>}{examError && <p role="alert">{examError} <button onClick={beginExam}>Coba lagi</button></p>}</div></section>}
+      {mode === 'setup' && activeMode !== 'algorithm' && <section className="result-area wrap"><div className="result-card"><button className="back-link" onClick={goHome}><ArrowLeft size={17} /> Kembali</button><p className="eyebrow">MULAI LATIHAN</p><h1>{quizSets[activeMode].title}</h1><p className="result-sub">Pilih tingkat latihan. Jawaban dan skor latihan disimpan di perangkat ini.</p><div className="difficulty-options">{Object.entries(difficultySettings).map(([id, item]) => <button key={id} className={`button-secondary difficulty-option ${difficulty === id ? 'difficulty-selected' : ''}`} aria-pressed={difficulty === id} onClick={() => setDifficulty(id)}><strong>{item.label} · {item.audience}</strong><span>25 soal · {item.lives} kesempatan · {item.points} poin per jawaban benar</span></button>)}</div><div className="result-actions"><button className="button-primary" onClick={beginGame}><Play size={17} /> Mulai latihan</button></div></div></section>}
       {mode === 'home' && <>
         <section className="hero wrap">
           <div className="hero-copy"><p className="eyebrow"><span className="eyebrow-dot" /> BELAJAR JADI PERMAINAN</p><h1>Asah pikiran.<br /><span>Menangkan</span> tantangan.</h1><p className="hero-description">Jelajahi dunia teknologi lewat kuis singkat, tebak istilah, dan tantangan logika. Main sebentar, pulang bawa ilmu.</p><div className="hero-cta"><button className="button-primary" onClick={() => document.getElementById('modes')?.scrollIntoView({ behavior: 'smooth' })}>Pilih permainan <ArrowRight size={17} /></button><span className="hero-note"><span className="note-dot" /> Gratis dimainkan, langsung mulai</span></div></div>
           <div className="hero-art" aria-label="Pratinjau permainan TechQuiz"><div className="sunburst" /><div className="orbit orbit-one" /><div className="orbit orbit-two" /><span className="float-chip chip-one"><Code2 size={18} /> { }</span><span className="float-chip chip-two"><Gem size={17} /> +100</span><span className="float-chip chip-three">01 / 05</span><div className="quiz-preview"><div className="preview-top"><span className="preview-dot" /> <span>TECH QUIZ</span><span className="preview-count">01 / 05</span></div><div className="preview-question">Apa yang membuat<br />web tetap interaktif?</div><div className="preview-option preview-right"><b>A</b> JavaScript <Check size={15} /></div><div className="preview-option"><b>B</b> Kabel HDMI</div><div className="preview-progress"><span /></div></div><div className="hero-star star-a">✳</div><div className="hero-star star-b">✳</div><div className="hero-sticker">MAIN<br />YUK!</div></div>
         </section>
-        <section className="mode-section wrap" id="modes"><div className="section-heading"><div><p className="eyebrow">PILIH ARENA</p><h2>Mau main yang mana?</h2></div><p className="section-aside">Tiga cara seru buat menguji<br />rasa ingin tahumu.</p></div><div className="mode-grid">{modes.map((item, index) => { const Icon = item.icon; return <article className={`mode-card ${item.tone}`} key={item.id}><div className="mode-card-top"><span className="mode-icon"><Icon size={22} /></span><span className="mode-tag">{item.tag}</span></div><h3>{item.name}</h3><p>{item.text}</p><button aria-label={`Main ${item.name}`} className="mode-play" onClick={() => startGame(item.id)}><span>Mulai main</span><ArrowRight size={17} /></button><span className="mode-index">0{index + 1}</span></article>; })}</div></section>
+         <section className="mode-section wrap" id="modes"><div className="section-heading"><div><p className="eyebrow">PILIH ARENA</p><h2>Mau belajar yang mana?</h2></div><p className="section-aside">Pilih latihan atau ujian<br />logika algoritma.</p></div><div className="mode-grid">{modes.map((modeItem, index) => { const item = { ...modeDetails[modeItem.id], ...modeItem }; const Icon = item.icon; return <article className={`mode-card ${item.tone}`} key={item.id}><div className="mode-card-top"><span className="mode-icon"><Icon size={22} /></span><span className="mode-tag">{item.tag}</span></div><h3>{item.name}</h3><p>{item.text}</p><button aria-label={`Buka ${item.name}`} className="mode-play" onClick={() => startGame(item.id)}><span>{modeItem.kind === 'exam' ? 'Lihat ujian' : 'Mulai latihan'}</span><ArrowRight size={17} /></button><span className="mode-index">0{index + 1}</span></article>; })}</div></section>
         <section className="bottom-strip wrap"><div className="strip-intro"><span className="strip-symbol"><Trophy size={21} /></span><div><h3>Rekor permainanmu</h3><p>Setiap ronde adalah kesempatan belajar.</p></div></div><div className="strip-stats"><div><strong>{scores.best}</strong><span>skor terbaik</span></div><div><strong>{scores.played}</strong><span>ronde selesai</span></div><button className="strip-link" onClick={() => setPage('profile')}>Lihat statistik <ArrowRight size={15} /></button></div></section>
       </>}
 
       {mode === 'playing' && current && <section className="play-area wrap"><button className="back-link" onClick={goHome}><ArrowLeft size={17} /> Keluar permainan</button><div className="game-panel"><div className="game-head"><div><p className="eyebrow">{quizSets[activeMode].category}</p><h1>{quizSets[activeMode].title}</h1></div><div className="game-meta"><span><Clock3 size={16} /> {formatTime(seconds)}</span><span className="lives">{Array.from({ length: 3 }, (_, i) => <Heart key={i} size={17} fill={i < lives ? 'currentColor' : 'none'} className={i < lives ? '' : 'heart-empty'} />)}</span></div></div><div className="question-progress"><span>Pertanyaan {questionIndex + 1} dari {questions.length}</span><div><i style={{ width: `${((questionIndex + 1) / questions.length) * 100}%` }} /></div></div><div className="question-card"><div className="question-number">{String(questionIndex + 1).padStart(2, '0')}</div>{current.code && <pre className="code-block">{current.code}</pre>}{activeMode === 'word' && <div className="word-hint"><Lightbulb size={17} /> PETUNJUK</div>}<h2>{current.q}</h2>{activeMode === 'word' && <div className="word-tiles" aria-label={`Jawaban terdiri dari ${current.wordAnswer.length} huruf`}>{Array.from(current.wordAnswer).map((_, i) => <span key={i}>?</span>)}</div>}<div className="answer-list">{current.options.map((option, index) => { let state = ''; if (selected !== null && index === current.answer) state = 'answer-correct'; else if (selected === index) state = 'answer-wrong'; return <button key={option} disabled={selected !== null} className={`answer-option ${state}`} onClick={() => answer(index)}><span className="option-letter">{String.fromCharCode(65 + index)}</span><span>{option}</span>{state === 'answer-correct' && <Check className="answer-state-icon" size={18} />}{state === 'answer-wrong' && <X className="answer-state-icon" size={18} />}</button>; })}</div>{selected !== null && <div className={selected === current.answer ? 'explanation explanation-good' : 'explanation explanation-bad'}><strong>{selected === current.answer ? 'Tepat!' : 'Belum tepat.'}</strong> {current.explain}</div>}</div></div></section>}
 
-      {complete && <section className="result-area wrap"><div className="result-card"><div className="result-confetti">✳</div><p className="eyebrow">RONDE SELESAI</p><h1>{lives > 0 ? 'Keren, kamu berhasil!' : 'Tetap semangat!'}</h1><p className="result-sub">Satu langkah kecil, satu hal baru yang kamu tahu.</p><div className="result-score"><Trophy size={26} /><strong>{score}</strong><span>POIN</span></div><div className="result-stats"><div><strong>{Math.round(score / 100)}</strong><span>Benar</span></div><div><strong>{questions.length - Math.round(score / 100)}</strong><span>Belum tepat</span></div><div><strong>{accuracy}%</strong><span>Akurasi</span></div><div><strong>{formatTime(seconds)}</strong><span>Waktu</span></div></div><div className="result-actions"><button className="button-primary" onClick={() => startGame(activeMode)}><RotateCcw size={17} /> Main lagi</button><button className="button-secondary" onClick={goHome}><House size={17} /> Ke beranda</button></div></div></section>}
+      {mode === 'exam' && exam && <ExamView exam={exam} onExit={goHome} onComplete={(result) => { setExam({ ...exam, result }); setPage('exam-result'); }} />}
+      {mode === 'exam-result' && exam?.result && <ExamResult result={exam.result} onRetry={() => setPage('setup')} onHome={goHome} />}
+      {authOpen && <AuthForm onClose={() => setAuthOpen(false)} onAuthenticated={(nextUser) => { setUser(nextUser); setAuthOpen(false); }} />}
+      {resetToken && <PasswordResetForm token={new URLSearchParams(window.location.search).get('oobCode') || resetToken} onDone={() => { setResetToken(null); window.history.replaceState({}, '', window.location.pathname); setAuthOpen(true); }} />}
+      {complete && <section className="result-area wrap"><div className="result-card"><div className="result-confetti">✳</div><p className="eyebrow">LATIHAN SELESAI</p><h1>{lives > 0 ? 'Keren, kamu berhasil!' : 'Tetap semangat!'}</h1><p className="result-sub">Skor latihan ini tersimpan di perangkatmu.</p><div className="result-score"><Trophy size={26} /><strong>{score}</strong><span>POIN</span></div><div className="result-stats"><div><strong>{Math.round(score / 100)}</strong><span>Benar</span></div><div><strong>{questions.length - Math.round(score / 100)}</strong><span>Belum tepat</span></div><div><strong>{accuracy}%</strong><span>Akurasi</span></div><div><strong>{formatTime(seconds)}</strong><span>Waktu</span></div></div><div className="result-actions"><button className="button-primary" onClick={() => startGame(activeMode)}><RotateCcw size={17} /> Ulangi latihan</button><button className="button-secondary" onClick={goHome}><House size={17} /> Ke beranda</button></div></div></section>}
 
       {mode === 'profile' && <section className="profile-area wrap"><button className="back-link" onClick={goHome}><ArrowLeft size={17} /> Kembali</button><div className="profile-card"><span className="profile-big">K</span><p className="eyebrow">STATISTIK LOKAL</p><h1>Perjalanan belajarmu</h1><p>Skor disimpan di perangkat ini.</p><div className="profile-stats"><div><Trophy /><strong>{scores.best}</strong><span>Skor terbaik</span></div><div><Play /><strong>{scores.played}</strong><span>Ronde selesai</span></div></div><button className="button-secondary" onClick={() => { const reset = { best: 0, played: 0 }; setScores(reset); try { localStorage.setItem('techquiz-scores', JSON.stringify(reset)); } catch {} }}>Atur ulang statistik</button></div></section>}
     </main>

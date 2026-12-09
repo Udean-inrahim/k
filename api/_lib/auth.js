@@ -1,5 +1,5 @@
-import { createHash } from 'node:crypto';
-import { findSessionUser, parseCookies, SESSION_COOKIE } from './session.js';
+import { resolveFirebaseUser } from './firebase-users.js';
+import { verifyFirebaseRequest } from './firebase-admin.js';
 
 export function normalizeEmail(email) {
   return String(email || '').trim().toLowerCase();
@@ -9,10 +9,19 @@ export function validEmail(email) {
   return email.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
 }
 
-export function tokenHash(token) {
-  return createHash('sha256').update(token).digest('hex');
+export async function requireUser(request) {
+  const identity = await verifyFirebaseRequest(request);
+  if (!identity) return null;
+  let user;
+  try { user = await resolveFirebaseUser(identity); }
+  catch (error) {
+    if (error?.code === 'FIREBASE_IDENTITY_CONFLICT') return null;
+    throw new Error('Identity resolution unavailable');
+  }
+  return { ...user, emailVerified: identity.emailVerified };
 }
 
-export async function requireUser(request) {
-  return findSessionUser(parseCookies(request.headers.get('cookie'))[SESSION_COOKIE]);
+export async function requireUserOrNull(request) {
+  try { return await requireUser(request); }
+  catch { return null; }
 }

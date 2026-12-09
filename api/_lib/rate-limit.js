@@ -8,5 +8,5 @@ export async function allowRateLimit(key, limit, windowSeconds) {
 }
 
 export function clientAddress(request) {
-  return request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 'unknown';
+  return (request.headers.get?.('x-forwarded-for') || request.headers['x-forwarded-for'])?.split(',')[0]?.trim() || 'unknown';
 }
