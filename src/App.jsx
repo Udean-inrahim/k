@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { onAuthStateChanged, reload, signOut } from 'firebase/auth';
 import { auth } from './lib/firebase.js';
+import { difficultySettings, PRACTICE_LIVES } from './game-settings.js';
 import { ArrowLeft, ArrowRight, Check, ChevronDown, Clock3, Code2, Cpu, Gem, Heart, House, Lightbulb, Menu, Monitor, Play, RotateCcw, Trophy, X } from 'lucide-react';
 import AuthForm from './components/AuthForm.jsx';
 import PasswordResetForm from './components/PasswordResetForm.jsx';
@@ -276,11 +277,6 @@ const modeDetails = {
   word: { text: 'Latihan mengenali istilah teknologi dari petunjuk.', icon: Lightbulb, tone: 'mode-yellow', tag: 'LATIHAN' },
 };
 
-const difficultySettings = {
-  easy: { label: 'Mudah', audience: 'Pemula', lives: 3, points: 100 },
-  medium: { label: 'Sedang', audience: 'Amatir', lives: 3, points: 100 },
-  hard: { label: 'Susah', audience: 'Senior', lives: 3, points: 100 },
-};
 
 function readScores() {
   try { return JSON.parse(localStorage.getItem('techquiz-scores')) || { best: 0, played: 0 }; }
@@ -304,7 +300,7 @@ export default function App() {
   const [scores, setScores] = useState(readScores);
   const [questionIndex, setQuestionIndex] = useState(0);
   const [selected, setSelected] = useState(null);
-  const [lives, setLives] = useState(3);
+  const [lives, setLives] = useState(PRACTICE_LIVES);
   const [score, setScore] = useState(0);
   const [correctAnswers, setCorrectAnswers] = useState(0);
   const [seconds, setSeconds] = useState(0);
@@ -424,7 +420,7 @@ export default function App() {
         <section className="bottom-strip wrap"><div className="strip-intro"><span className="strip-symbol"><Trophy size={21} /></span><div><h3>Rekor permainanmu</h3><p>Setiap ronde adalah kesempatan belajar.</p></div></div><div className="strip-stats"><div><strong>{scores.best}</strong><span>skor terbaik</span></div><div><strong>{scores.played}</strong><span>ronde selesai</span></div><button className="strip-link" onClick={() => setPage('profile')}>Lihat statistik <ArrowRight size={15} /></button></div></section>
       </>}
 
-      {mode === 'playing' && current && <section className="play-area wrap"><button className="back-link" onClick={goHome}><ArrowLeft size={17} /> Keluar permainan</button><div className="game-panel"><div className="game-head"><div><p className="eyebrow">{quizSets[activeMode].category}</p><h1>{quizSets[activeMode].title}</h1></div><div className="game-meta"><span><Clock3 size={16} /> {formatTime(seconds)}</span><span className="lives">{Array.from({ length: 3 }, (_, i) => <Heart key={i} size={17} fill={i < lives ? 'currentColor' : 'none'} className={i < lives ? '' : 'heart-empty'} />)}</span></div></div><div className="question-progress"><span>Pertanyaan {questionIndex + 1} dari {questions.length}</span><div><i style={{ width: `${((questionIndex + 1) / questions.length) * 100}%` }} /></div></div><div className="question-card"><div className="question-number">{String(questionIndex + 1).padStart(2, '0')}</div>{current.code && <pre className="code-block">{current.code}</pre>}{activeMode === 'word' && <div className="word-hint"><Lightbulb size={17} /> PETUNJUK</div>}<h2>{current.q}</h2>{activeMode === 'word' && <div className="word-tiles" aria-label={`Jawaban terdiri dari ${current.wordAnswer.length} huruf`}>{Array.from(current.wordAnswer).map((_, i) => <span key={i}>?</span>)}</div>}<div className="answer-list">{current.options.map((option, index) => { let state = ''; if (selected !== null && index === current.answer) state = 'answer-correct'; else if (selected === index) state = 'answer-wrong'; return <button key={option} disabled={selected !== null} className={`answer-option ${state}`} onClick={() => answer(index)}><span className="option-letter">{String.fromCharCode(65 + index)}</span><span>{option}</span>{state === 'answer-correct' && <Check className="answer-state-icon" size={18} />}{state === 'answer-wrong' && <X className="answer-state-icon" size={18} />}</button>; })}</div>{selected !== null && <div className={selected === current.answer ? 'explanation explanation-good' : 'explanation explanation-bad'}><strong>{selected === current.answer ? 'Tepat!' : 'Belum tepat.'}</strong> {current.explain}</div>}</div></div></section>}
+      {mode === 'playing' && current && <section className="play-area wrap"><button className="back-link" onClick={goHome}><ArrowLeft size={17} /> Keluar permainan</button><div className="game-panel"><div className="game-head"><div><p className="eyebrow">{quizSets[activeMode].category}</p><h1>{quizSets[activeMode].title}</h1></div><div className="game-meta"><span><Clock3 size={16} /> {formatTime(seconds)}</span><span className="lives" aria-label={`${lives} nyawa tersisa`}>{Array.from({ length: PRACTICE_LIVES }, (_, i) => <Heart key={i} size={17} fill={i < lives ? 'currentColor' : 'none'} className={i < lives ? '' : 'heart-empty'} />)}</span></div></div><div className="question-progress"><span>Pertanyaan {questionIndex + 1} dari {questions.length}</span><div><i style={{ width: `${((questionIndex + 1) / questions.length) * 100}%` }} /></div></div><div className="question-card"><div className="question-number">{String(questionIndex + 1).padStart(2, '0')}</div>{current.code && <pre className="code-block">{current.code}</pre>}{activeMode === 'word' && <div className="word-hint"><Lightbulb size={17} /> PETUNJUK</div>}<h2>{current.q}</h2>{activeMode === 'word' && <div className="word-tiles" aria-label={`Jawaban terdiri dari ${current.wordAnswer.length} huruf`}>{Array.from(current.wordAnswer).map((_, i) => <span key={i}>?</span>)}</div>}<div className="answer-list">{current.options.map((option, index) => { let state = ''; if (selected !== null && index === current.answer) state = 'answer-correct'; else if (selected === index) state = 'answer-wrong'; return <button key={option} disabled={selected !== null} className={`answer-option ${state}`} onClick={() => answer(index)}><span className="option-letter">{String.fromCharCode(65 + index)}</span><span>{option}</span>{state === 'answer-correct' && <Check className="answer-state-icon" size={18} />}{state === 'answer-wrong' && <X className="answer-state-icon" size={18} />}</button>; })}</div>{selected !== null && <div className={selected === current.answer ? 'explanation explanation-good' : 'explanation explanation-bad'}><strong>{selected === current.answer ? 'Tepat!' : 'Belum tepat.'}</strong> {current.explain}</div>}</div></div></section>}
 
       {mode === 'exam' && exam && <ExamView exam={exam} onExit={goHome} onComplete={(result) => { setExam({ ...exam, result }); setPage('exam-result'); }} />}
       {mode === 'exam-result' && exam?.result && <ExamResult result={exam.result} onRetry={() => setPage('setup')} onHome={goHome} />}
