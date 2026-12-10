@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { createUserWithEmailAndPassword, GoogleAuthProvider, sendEmailVerification, signInWithEmailAndPassword, sendPasswordResetEmail, signInWithPopup, signOut } from 'firebase/auth';
 import { auth } from '../lib/firebase.js';
 
-export default function AuthForm({ onClose, onAuthenticated }) {
+export default function AuthForm({ onClose, onAuthenticated, persistent = false }) {
   const [view, setView] = useState('login');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -70,9 +70,9 @@ export default function AuthForm({ onClose, onAuthenticated }) {
   }
 
   const title = view === 'login' ? 'Masuk ke akun' : view === 'register' ? 'Buat akun' : 'Reset kata sandi';
-  return <div className="auth-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
-    <section className="auth-card" role="dialog" aria-modal="true" aria-labelledby="auth-title">
-      <button className="auth-close" type="button" onClick={onClose} aria-label="Tutup">×</button>
+  return <div className={persistent ? 'auth-backdrop auth-backdrop-persistent' : 'auth-backdrop'} role="presentation" onMouseDown={(event) => { if (!persistent && event.target === event.currentTarget) onClose(); }}>
+    <section className="auth-card" role={persistent ? undefined : 'dialog'} aria-modal={persistent ? undefined : true} aria-labelledby="auth-title">
+      {!persistent && <button className="auth-close" type="button" onClick={onClose} aria-label="Tutup">×</button>}
       <p className="eyebrow">TECHQUIZ</p><h2 id="auth-title">{title}</h2>
       <form onSubmit={submit}>
         <label htmlFor="auth-email">Email</label><input id="auth-email" type="email" autoComplete="email" required value={email} onChange={(event) => setEmail(event.target.value)} />

@@ -277,7 +277,6 @@ const modeDetails = {
   word: { text: 'Latihan mengenali istilah teknologi dari petunjuk.', icon: Lightbulb, tone: 'mode-yellow', tag: 'LATIHAN' },
 };
 
-
 function readScores() {
   try { return JSON.parse(localStorage.getItem('techquiz-scores')) || { best: 0, played: 0 }; }
   catch { return { best: 0, played: 0 }; }
@@ -308,7 +307,7 @@ export default function App() {
   const [mobileNav, setMobileNav] = useState(false);
   const [user, setUser] = useState(null);
   const [authReady, setAuthReady] = useState(false);
-  const [authOpen, setAuthOpen] = useState(false);
+  const [authOpen, setAuthOpen] = useState(true);
   const [resetToken, setResetToken] = useState(new URLSearchParams(window.location.search).get('oobCode'));
   const [exam, setExam] = useState(null);
   const [examError, setExamError] = useState('');
@@ -396,6 +395,9 @@ export default function App() {
 
   const goHome = () => setPage('home');
   const formatTime = (value) => `${String(Math.floor(value / 60)).padStart(2, '0')}:${String(value % 60).padStart(2, '0')}`;
+
+  if (!authReady) return <main className="auth-loading" aria-live="polite"><p role="status">Memeriksa status akun...</p></main>;
+  if (!user) return <div className="auth-gate"><AuthForm persistent onClose={() => {}} onAuthenticated={(nextUser) => { setUser(nextUser); setAuthOpen(false); }} /></div>;
 
   return <div className="app-shell">
     <header className="topbar">
