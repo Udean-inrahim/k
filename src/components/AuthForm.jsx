@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { createUserWithEmailAndPassword, GoogleAuthProvider, sendEmailVerification, signInWithEmailAndPassword, sendPasswordResetEmail, signInWithRedirect, signOut } from 'firebase/auth';
+import { createUserWithEmailAndPassword, GoogleAuthProvider, sendEmailVerification, signInWithEmailAndPassword, sendPasswordResetEmail, signInWithPopup, signOut } from 'firebase/auth';
 import { auth } from '../lib/firebase.js';
 
 export default function AuthForm({ onClose, onAuthenticated, persistent = false }) {
@@ -31,7 +31,7 @@ export default function AuthForm({ onClose, onAuthenticated, persistent = false 
         const response = await fetch('/api/auth/session', { headers: { authorization: `Bearer ${token}` } });
         const result = await response.json();
         if (!response.ok) throw new Error(result.error || 'Login belum dapat diverifikasi.');
-        onAuthenticated(result.user);
+        onAuthenticated(result.user || { id: credential.user.uid, email: credential.user.email, emailVerified: credential.user.emailVerified });
       }
     } catch (error) {
       const code = error?.code || '';
@@ -53,12 +53,32 @@ export default function AuthForm({ onClose, onAuthenticated, persistent = false 
     setMessage('');
     try {
       if (!auth) throw new Error('Firebase belum dikonfigurasi.');
-      await signInWithRedirect(auth, new GoogleAuthProvider());
+      const credential = await signInWithPopup(auth, new GoogleAuthProvider());
+      const fallbackUser = { id: credential.user.uid, email: credential.user.email, emailVerified: credential.user.emailVerified };
+      onAuthenticated(fallbackUser);
+      try {
+        const token = await credential.user.getIdToken(true);
+        const response = await fetch('/api/auth/session', { headers: { authorization: `Bearer ${token}` } });
+        if ((response.headers.get('content-type') || '').includes('application/json') && response.ok) {
+          const result = await response.json();
+          if (result.user) onAuthenticated(result.user);
+        }
+      } catch {
+        setMessage('Login berhasil. Server API belum tersedia; progres dan fitur ujian akun belum dapat digunakan.');
+      }
     } catch (error) {
+      if (auth?.currentUser) {
+        onAuthenticated({ id: auth.currentUser.uid, email: auth.currentUser.email, emailVerified: auth.currentUser.emailVerified });
+        setMessage('Login berhasil. Sebagian fitur akun belum tersedia karena server API tidak dapat dihubungi.');
+        return;
+      }
       const messages = {
         'auth/unauthorized-domain': 'Domain ini belum diizinkan di Firebase Authentication.',
+        'auth/popup-closed-by-user': 'Jendela login Google ditutup sebelum selesai.',
+        'auth/popup-blocked': 'Browser memblokir jendela login. Izinkan popup lalu coba lagi.',
+        'auth/cancelled-popup-request': 'Permintaan login Google dibatalkan. Coba lagi.',
       };
-      setMessage(error.message === 'Firebase belum dikonfigurasi.' ? error.message : messages[error?.code] || 'Login Google gagal. Coba lagi.');
+      setMessage(error.message === 'Firebase belum dikonfigurasi.' ? error.message : messages[error?.code] || error.message || 'Login Google gagal. Coba lagi.');
     } finally { setPending(false); }
   }
 
@@ -69,7 +89,7 @@ export default function AuthForm({ onClose, onAuthenticated, persistent = false 
       <p className="eyebrow">TECHQUIZ</p><h2 id="auth-title">{title}</h2>
       <form onSubmit={submit}>
         <label htmlFor="auth-email">Email</label><input id="auth-email" type="email" autoComplete="email" required value={email} onChange={(event) => setEmail(event.target.value)} />
-        {view !== 'forgot' && <><label htmlFor="auth-password">Kata sandi</label><input id="auth-password" type="password" minLength={12} maxLength={128} autoComplete={view === 'register' ? 'new-password' : 'current-password'} required value={password} onChange={(event) => setPassword(event.target.value)} />{view === 'register' && <small>Gunakan sedikitnya 12 karakter.</small>}</>}
+        {view !== 'forgot' && <><label htmlFor="auth-password">Kata sandi</label><input id="auth-password" type="password" minLength={view === 'register' ? 12 : undefined} maxLength={128} autoComplete={view === 'register' ? 'new-password' : 'current-password'} required value={password} onChange={(event) => setPassword(event.target.value)} />{view === 'register' && <small>Gunakan sedikitnya 12 karakter.</small>}</>}
         <button className="button-primary auth-submit" type="submit" disabled={pending}>{pending ? 'Memproses…' : title}</button>
       </form>
       {view !== 'forgot' && <><div className="auth-divider"><span>atau</span></div><button className="google-signin" type="button" onClick={signInWithGoogle} disabled={pending}><span className="google-mark" aria-hidden="true">G</span>Lanjutkan dengan Google</button></>}

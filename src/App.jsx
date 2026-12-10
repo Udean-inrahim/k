@@ -305,7 +305,7 @@ export default function App() {
   const [mobileNav, setMobileNav] = useState(false);
   const [user, setUser] = useState(null);
   const [authReady, setAuthReady] = useState(false);
-  const [authOpen, setAuthOpen] = useState(true);
+  const [authOpen, setAuthOpen] = useState(false);
   const [resetToken, setResetToken] = useState(new URLSearchParams(window.location.search).get('oobCode'));
   const [exam, setExam] = useState(null);
   const [examError, setExamError] = useState('');
@@ -323,6 +323,7 @@ export default function App() {
 
   useEffect(() => {
     if (!auth) { setUser(null); setAuthReady(true); return undefined; }
+    setAuthOpen(true);
     let active = true;
     const unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
       if (!firebaseUser) { setUser(null); setAuthReady(true); return; }
@@ -330,13 +331,16 @@ export default function App() {
         await reload(firebaseUser);
         const token = await firebaseUser.getIdToken(true);
         const response = await fetch('/api/auth/session', { headers: { authorization: `Bearer ${token}` } });
+        if (!(response.headers.get('content-type') || '').includes('application/json')) {
+          throw new Error('Server API tidak aktif di alamat ini. Jalankan `npx vercel dev`, lalu buka alamat localhost yang ditampilkan Vercel.');
+        }
         if (!response.ok) throw new Error('Session lookup failed');
         const result = await response.json();
-        if (active) setUser(result.user);
-      } catch { if (active) setUser(null); }
+        if (active) setUser(result.user || { id: firebaseUser.uid, email: firebaseUser.email, emailVerified: firebaseUser.emailVerified });
+      } catch { if (active) setUser({ id: firebaseUser.uid, email: firebaseUser.email, emailVerified: firebaseUser.emailVerified }); }
       finally { if (active) setAuthReady(true); }
     });
-    getRedirectResult(auth).catch(() => {}).finally(() => { if (active) setAuthReady(true); });
+    getRedirectResult(auth).catch(() => {});
     return () => { active = false; unsubscribe(); };
   }, []);
 
@@ -430,8 +434,6 @@ export default function App() {
   const formatTime = (value) => `${String(Math.floor(value / 60)).padStart(2, '0')}:${String(value % 60).padStart(2, '0')}`;
 
   if (!authReady) return <main className="auth-loading" aria-live="polite"><p role="status">Memeriksa status akun...</p></main>;
-  if (!user) return <div className="auth-gate"><AuthForm persistent onClose={() => {}} onAuthenticated={(nextUser) => { setUser(nextUser); setAuthOpen(false); }} /></div>;
-
   return <div className="app-shell">
     <header className="topbar">
       <a className="brand" href="#home" onClick={(event) => { event.preventDefault(); goHome(); }} aria-label="TechQuiz beranda"><span className="brand-mark"><span /></span><span>tech<span className="brand-ink">quiz</span><i>.</i></span></a>
