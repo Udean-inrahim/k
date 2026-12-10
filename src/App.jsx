@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { onAuthStateChanged, reload, signOut } from 'firebase/auth';
+import { getRedirectResult, onAuthStateChanged, reload, signOut } from 'firebase/auth';
 import { auth } from './lib/firebase.js';
 import { difficultySettings, PRACTICE_LIVES } from './game-settings.js';
 import { ArrowLeft, ArrowRight, Check, ChevronDown, Clock3, Code2, Cpu, Gem, Heart, House, Lightbulb, Menu, Monitor, Play, RotateCcw, Trophy, X } from 'lucide-react';
@@ -323,6 +323,7 @@ export default function App() {
 
   useEffect(() => {
     if (!auth) { setUser(null); setAuthReady(true); return undefined; }
+    let active = true;
     const unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
       if (!firebaseUser) { setUser(null); setAuthReady(true); return; }
       try {
@@ -331,11 +332,12 @@ export default function App() {
         const response = await fetch('/api/auth/session', { headers: { authorization: `Bearer ${token}` } });
         if (!response.ok) throw new Error('Session lookup failed');
         const result = await response.json();
-        setUser(result.user);
-      } catch { setUser(null); }
-      finally { setAuthReady(true); }
+        if (active) setUser(result.user);
+      } catch { if (active) setUser(null); }
+      finally { if (active) setAuthReady(true); }
     });
-    return unsubscribe;
+    getRedirectResult(auth).catch(() => {}).finally(() => { if (active) setAuthReady(true); });
+    return () => { active = false; unsubscribe(); };
   }, []);
 
   useEffect(() => {

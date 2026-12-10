@@ -6,6 +6,7 @@ import App from './App.jsx';
 
 const authMocks = vi.hoisted(() => ({ listener: null }));
 vi.mock('firebase/auth', () => ({
+  getRedirectResult: vi.fn().mockResolvedValue(null),
   onAuthStateChanged: (_auth, listener) => { authMocks.listener = listener; return () => {}; },
   reload: vi.fn(),
   signOut: vi.fn(),

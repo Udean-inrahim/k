@@ -3,7 +3,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import AuthForm from './AuthForm.jsx';
 
-const signInWithPopup = vi.fn();
+const signInWithRedirect = vi.fn();
 const getIdToken = vi.fn();
 vi.mock('firebase/auth', () => ({
   GoogleAuthProvider: class GoogleAuthProvider {},
@@ -12,7 +12,7 @@ vi.mock('firebase/auth', () => ({
   signInWithEmailAndPassword: vi.fn(),
   sendPasswordResetEmail: vi.fn(),
   signOut: vi.fn(),
-  signInWithPopup: (...args) => signInWithPopup(...args),
+  signInWithRedirect: (...args) => signInWithRedirect(...args),
 }));
 vi.mock('../lib/firebase.js', () => ({ auth: {} }));
 
@@ -21,24 +21,24 @@ describe('AuthForm Google sign-in', () => {
     vi.clearAllMocks();
     document.body.innerHTML = '';
     getIdToken.mockResolvedValue('firebase-token');
-    signInWithPopup.mockResolvedValue({ user: { getIdToken } });
+    signInWithRedirect.mockResolvedValue(undefined);
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({ user: { id: 'user-1', email: 'learner@example.test', emailVerified: true } }), { status: 200 })));
   });
 
-  it('signs in with Google and passes verified identity to app', async () => {
-    const onAuthenticated = vi.fn();
-    render(<AuthForm onClose={vi.fn()} onAuthenticated={onAuthenticated} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Lanjutkan dengan Google' }));
-
-    await waitFor(() => expect(onAuthenticated).toHaveBeenCalledWith({ id: 'user-1', email: 'learner@example.test', emailVerified: true }));
-    expect(signInWithPopup).toHaveBeenCalledOnce();
-    expect(fetch).toHaveBeenCalledWith('/api/auth/session', { headers: { authorization: 'Bearer firebase-token' } });
-  });
-
-  it('shows a useful message when Google popup is cancelled or blocked', async () => {
-    signInWithPopup.mockRejectedValueOnce({ code: 'auth/popup-blocked' });
+  it('starts Google sign-in with a full-page redirect', async () => {
     render(<AuthForm onClose={vi.fn()} onAuthenticated={vi.fn()} />);
     fireEvent.click(screen.getByRole('button', { name: 'Lanjutkan dengan Google' }));
-    expect((await screen.findByRole('status')).textContent).toBe('Jendela login Google diblokir. Izinkan popup lalu coba lagi.');
+
+    await waitFor(() => expect(signInWithRedirect).toHaveBeenCalledOnce());
+    expect(signInWithRedirect.mock.calls[0][0]).toEqual({});
+    expect(signInWithRedirect.mock.calls[0][1]).toBeInstanceOf((await import('firebase/auth')).GoogleAuthProvider);
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it('shows an error when redirect sign-in cannot start', async () => {
+    signInWithRedirect.mockRejectedValueOnce({ code: 'auth/unauthorized-domain' });
+    render(<AuthForm onClose={vi.fn()} onAuthenticated={vi.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Lanjutkan dengan Google' }));
+    expect((await screen.findByRole('status')).textContent).toBe('Domain ini belum diizinkan di Firebase Authentication.');
   });
 });

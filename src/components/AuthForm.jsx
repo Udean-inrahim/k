@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { createUserWithEmailAndPassword, GoogleAuthProvider, sendEmailVerification, signInWithEmailAndPassword, sendPasswordResetEmail, signInWithPopup, signOut } from 'firebase/auth';
+import { createUserWithEmailAndPassword, GoogleAuthProvider, sendEmailVerification, signInWithEmailAndPassword, sendPasswordResetEmail, signInWithRedirect, signOut } from 'firebase/auth';
 import { auth } from '../lib/firebase.js';
 
 export default function AuthForm({ onClose, onAuthenticated, persistent = false }) {
@@ -53,16 +53,9 @@ export default function AuthForm({ onClose, onAuthenticated, persistent = false 
     setMessage('');
     try {
       if (!auth) throw new Error('Firebase belum dikonfigurasi.');
-      const credential = await signInWithPopup(auth, new GoogleAuthProvider());
-      const token = await credential.user.getIdToken();
-      const response = await fetch('/api/auth/session', { headers: { authorization: `Bearer ${token}` } });
-      const result = await response.json();
-      if (!response.ok) throw new Error(result.error || 'Login belum dapat diverifikasi.');
-      onAuthenticated(result.user);
+      await signInWithRedirect(auth, new GoogleAuthProvider());
     } catch (error) {
       const messages = {
-        'auth/popup-blocked': 'Jendela login Google diblokir. Izinkan popup lalu coba lagi.',
-        'auth/popup-closed-by-user': 'Login Google dibatalkan.',
         'auth/unauthorized-domain': 'Domain ini belum diizinkan di Firebase Authentication.',
       };
       setMessage(error.message === 'Firebase belum dikonfigurasi.' ? error.message : messages[error?.code] || 'Login Google gagal. Coba lagi.');
