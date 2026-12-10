@@ -30,6 +30,13 @@ describe('resolveFirebaseUser', () => {
     expect(sql).not.toMatch(/ON CONFLICT\s*\(\s*email_normalized/i);
   });
 
+  it('inserts one value per Firebase user column', async () => {
+    db.mockResolvedValueOnce([{ id: 'firebase-user-id', firebase_uid: 'firebase-uid' }]);
+    await resolveFirebaseUser({ uid: 'firebase-uid', email: 'user@example.test', emailVerified: false });
+    const sql = db.mock.calls.at(-1)[0].join('?');
+    expect(sql).toMatch(/INSERT INTO users \(email, email_normalized, email_verified_at, firebase_uid\)\s+VALUES \(\?, \?, \?, \?\)/);
+  });
+
   it('requires Firebase UID and never resolves identity by matching email', async () => {
     await expect(resolveFirebaseUser({ uid: '', email: 'legacy@example.com', emailVerified: true })).rejects.toThrow('Firebase UID required');
     await expect(resolveFirebaseUser({ uid: 'uid', email: '', emailVerified: true })).rejects.toThrow('Firebase email required');
