@@ -1,4 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createRequire } from 'node:module';
+
+const require = createRequire(import.meta.url);
 
 const verifyIdToken = vi.fn();
 vi.mock('firebase-admin/app', () => ({
@@ -13,6 +16,10 @@ vi.mock('firebase-admin/auth', () => ({
 import { verifyFirebaseRequest } from '../../api/_lib/firebase-admin.js';
 
 describe('verifyFirebaseRequest', () => {
+  it('loads Firebase Admin auth from a CommonJS runtime', () => {
+    expect(() => require('firebase-admin/auth')).not.toThrow();
+  });
+
   afterEach(() => {
     vi.clearAllMocks();
     delete process.env.FIREBASE_PROJECT_ID;
