@@ -1,0 +1,6 @@
+CREATE TABLE IF NOT EXISTS game_stats (
+  user_id UUID PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  best_score INTEGER NOT NULL DEFAULT 0 CHECK (best_score BETWEEN 0 AND 2500),
+  rounds_played INTEGER NOT NULL DEFAULT 0 CHECK (rounds_played >= 0),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);

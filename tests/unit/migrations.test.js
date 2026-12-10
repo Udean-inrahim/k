@@ -14,7 +14,7 @@ describe('listMigrations', () => {
   });
 
   it('returns numbered SQL migrations in lexical order', async () => {
-    await expect(listMigrations()).resolves.toEqual(['001_auth.sql', '002_exams.sql', '003_firebase_identity.sql']);
+    await expect(listMigrations()).resolves.toEqual(['001_auth.sql', '002_exams.sql', '003_firebase_identity.sql', '004_game_stats.sql']);
   });
 
   it('splits schema statements for the Neon HTTP driver', () => {
