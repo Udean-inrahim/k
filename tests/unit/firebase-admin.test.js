@@ -53,4 +53,10 @@ describe('verifyFirebaseRequest', () => {
       headers: { authorization: 'Bearer bad-token' },
     }))).resolves.toBeNull();
   });
+
+  it('surfaces missing server configuration instead of treating it as an invalid token', async () => {
+    await expect(verifyFirebaseRequest(new Request('http://localhost/api', {
+      headers: { authorization: 'Bearer id-token' },
+    }))).rejects.toThrow('Missing required environment variables');
+  });
 });

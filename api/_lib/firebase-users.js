@@ -9,7 +9,7 @@ export async function resolveFirebaseUser({ uid, email, emailVerified }) {
     const rows = await getDb()`
     INSERT INTO users (email, email_normalized, email_verified_at, firebase_uid)
     VALUES (${email.trim()}, ${normalizedEmail}, ${emailVerified ? new Date().toISOString() : null}, ${uid})
-    ON CONFLICT (firebase_uid) DO UPDATE SET
+    ON CONFLICT (firebase_uid) WHERE firebase_uid IS NOT NULL DO UPDATE SET
       email = EXCLUDED.email,
       email_normalized = EXCLUDED.email_normalized,
       email_verified_at = EXCLUDED.email_verified_at,

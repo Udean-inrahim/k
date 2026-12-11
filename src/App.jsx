@@ -322,24 +322,27 @@ export default function App() {
   }, [mode, feedback]);
 
   useEffect(() => {
-    if (!auth) { setUser(null); setAuthReady(true); return undefined; }
-    setAuthOpen(true);
-    let active = true;
-    const unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
-      if (!firebaseUser) { setUser(null); setAuthReady(true); return; }
-      try {
-        await reload(firebaseUser);
-        const token = await firebaseUser.getIdToken(true);
-        const response = await fetch('/api/auth/session', { headers: { authorization: `Bearer ${token}` } });
-        if (!(response.headers.get('content-type') || '').includes('application/json')) {
-          throw new Error('Server API tidak aktif di alamat ini. Jalankan `npx vercel dev`, lalu buka alamat localhost yang ditampilkan Vercel.');
+      if (!auth) { setUser(null); setAuthReady(true); setAuthOpen(true); return undefined; }
+      let active = true;
+      const unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
+        if (!firebaseUser) { setUser(null); setAuthOpen(true); setAuthReady(true); return; }
+        const fallbackUser = { id: firebaseUser.uid, email: firebaseUser.email, emailVerified: firebaseUser.emailVerified };
+        try {
+          await reload(firebaseUser);
+          const token = await firebaseUser.getIdToken(true);
+          const response = await fetch('/api/auth/session', { headers: { authorization: 'Bearer ' + token } });
+          if (!(response.headers.get('content-type') || '').includes('application/json')) {
+            throw new Error('Server API tidak aktif di alamat ini. Jalankan `npx vercel dev`, lalu buka alamat localhost yang ditampilkan Vercel.');
+          }
+          if (!response.ok) throw new Error('Session lookup failed');
+          const result = await response.json();
+          if (active) setUser(result.user || fallbackUser);
+        } catch {
+          if (active) setUser(fallbackUser);
+        } finally {
+          if (active) { setAuthReady(true); setAuthOpen(false); }
         }
-        if (!response.ok) throw new Error('Session lookup failed');
-        const result = await response.json();
-        if (active) setUser(result.user || { id: firebaseUser.uid, email: firebaseUser.email, emailVerified: firebaseUser.emailVerified });
-      } catch { if (active) setUser({ id: firebaseUser.uid, email: firebaseUser.email, emailVerified: firebaseUser.emailVerified }); }
-      finally { if (active) setAuthReady(true); }
-    });
+      });
     getRedirectResult(auth).catch(() => {});
     return () => { active = false; unsubscribe(); };
   }, []);
@@ -389,8 +392,8 @@ export default function App() {
       let result;
       try { result = await apiRequest('/api/exams/attempts', { method: 'POST', body: {} }); }
       catch (error) {
-        if (error.status !== 409 || !error.attemptId) throw error;
-        result = await apiRequest(`/api/exams/attempt?id=${encodeURIComponent(error.attemptId)}`);
+        if (error.status !== 409 || !error.data?.attemptId) throw error;
+        result = await apiRequest(`/api/exams/attempt?id=${encodeURIComponent(error.data.attemptId)}`);
       }
       setExam(result);
       setPage('exam');
@@ -442,7 +445,7 @@ export default function App() {
         <button className={mode === 'home' ? 'nav-link active' : 'nav-link'} onClick={goHome}><House size={16} /> Beranda</button>
         <a className="nav-link" href="#modes" onClick={(event) => { event.preventDefault(); goHome(); document.getElementById('modes')?.scrollIntoView({ behavior: 'smooth' }); }}><Play size={16} /> Mode permainan</a>
       </nav>
-      <div className="top-actions"><div className="top-score"><Gem size={15} fill="currentColor" /> <span>{scores.best}</span></div>{user ? <button className="profile-button" onClick={async () => { if (auth) await signOut(auth); setUser(null); }} aria-label="Keluar dari akun"><span className="profile-avatar">{user.email[0].toUpperCase()}</span><span>Keluar</span><ChevronDown size={14} /></button> : <button className="profile-button" onClick={() => setAuthOpen(true)}><span className="profile-avatar">?</span><span>Masuk</span></button>}</div>
+      <div className="top-actions"><div className="top-score"><Gem size={15} fill="currentColor" /> <span>{scores.best}</span></div>{user ? <button className="profile-button" onClick={async () => { if (auth) await signOut(auth); setUser(null); setAuthOpen(true); }} aria-label="Keluar dari akun"><span className="profile-avatar">{user.email[0].toUpperCase()}</span><span>Keluar</span><ChevronDown size={14} /></button> : <button className="profile-button" onClick={() => setAuthOpen(true)}><span className="profile-avatar">?</span><span>Masuk</span></button>}</div>
     </header>
 
     <main>

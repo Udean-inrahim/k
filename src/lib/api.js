@@ -1,10 +1,11 @@
 import { auth } from './firebase.js';
 
 export class ApiError extends Error {
-  constructor(message, status) {
+  constructor(message, status, data = {}) {
     super(message);
     this.name = 'ApiError';
     this.status = status;
+    this.data = data;
   }
 }
 
@@ -21,6 +22,6 @@ export async function apiRequest(path, { method = 'GET', body } = {}) {
   });
   let data = {};
   try { data = await response.json(); } catch {}
-  if (!response.ok) throw new ApiError(data.error || 'Permintaan gagal. Coba lagi.', response.status);
+  if (!response.ok) throw new ApiError(data.error || 'Permintaan gagal. Coba lagi.', response.status, data);
   return data;
 }

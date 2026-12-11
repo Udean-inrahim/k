@@ -12,13 +12,17 @@ function firebaseAdminAuth() {
   return getAuth(app);
 }
 
+export function authorizationHeader(request) {
+  return request.headers.get?.('authorization') || request.headers.authorization || '';
+}
+
 export async function verifyFirebaseRequest(request) {
-  const authorization = request.headers.get?.('authorization') || request.headers.authorization || '';
-  const match = /^Bearer ([^\s]+)$/.exec(authorization);
+  const match = /^Bearer ([^\s]+)$/.exec(authorizationHeader(request));
   if (!match) return null;
 
+  const auth = firebaseAdminAuth();
   try {
-    const claims = await firebaseAdminAuth().verifyIdToken(match[1], true);
+    const claims = await auth.verifyIdToken(match[1], true);
     if (typeof claims.uid !== 'string' || typeof claims.email !== 'string') return null;
     return {
       uid: claims.uid,

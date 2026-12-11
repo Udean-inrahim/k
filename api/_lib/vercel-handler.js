@@ -29,6 +29,15 @@ export function vercelHandler(handler) {
 }
 
 async function readBody(req) {
+  try {
+    const body = req.body;
+    if (body !== undefined) {
+      if (Buffer.isBuffer(body) || typeof body === 'string') return body;
+      if (body && typeof body === 'object') return JSON.stringify(body);
+    }
+  } catch {
+    return undefined;
+  }
   const chunks = [];
   for await (const chunk of req) chunks.push(Buffer.from(chunk));
   return chunks.length ? Buffer.concat(chunks) : undefined;

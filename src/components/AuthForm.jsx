@@ -28,10 +28,11 @@ export default function AuthForm({ onClose, onAuthenticated, persistent = false 
       } else {
         const credential = await signInWithEmailAndPassword(auth, email, password);
         const token = await credential.user.getIdToken();
-        const response = await fetch('/api/auth/session', { headers: { authorization: `Bearer ${token}` } });
+        const response = await fetch('/api/auth/session', { headers: { authorization: 'Bearer ' + token } });
         const result = await response.json();
         if (!response.ok) throw new Error(result.error || 'Login belum dapat diverifikasi.');
         onAuthenticated(result.user || { id: credential.user.uid, email: credential.user.email, emailVerified: credential.user.emailVerified });
+        if (onClose) onClose();
       }
     } catch (error) {
       const code = error?.code || '';
@@ -56,9 +57,10 @@ export default function AuthForm({ onClose, onAuthenticated, persistent = false 
       const credential = await signInWithPopup(auth, new GoogleAuthProvider());
       const fallbackUser = { id: credential.user.uid, email: credential.user.email, emailVerified: credential.user.emailVerified };
       onAuthenticated(fallbackUser);
+      if (onClose) onClose();
       try {
         const token = await credential.user.getIdToken(true);
-        const response = await fetch('/api/auth/session', { headers: { authorization: `Bearer ${token}` } });
+        const response = await fetch('/api/auth/session', { headers: { authorization: 'Bearer ' + token } });
         if ((response.headers.get('content-type') || '').includes('application/json') && response.ok) {
           const result = await response.json();
           if (result.user) onAuthenticated(result.user);
@@ -69,6 +71,7 @@ export default function AuthForm({ onClose, onAuthenticated, persistent = false 
     } catch (error) {
       if (auth?.currentUser) {
         onAuthenticated({ id: auth.currentUser.uid, email: auth.currentUser.email, emailVerified: auth.currentUser.emailVerified });
+        if (onClose) onClose();
         setMessage('Login berhasil. Sebagian fitur akun belum tersedia karena server API tidak dapat dihubungi.');
         return;
       }

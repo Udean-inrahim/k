@@ -34,4 +34,18 @@ describe('vercelHandler', () => {
     expect(res.statusCode).toBe(201);
     expect(res.end.mock.calls[0][0].toString()).toBe('{"answer":"A"}');
   });
+
+  it('uses the body parsed by the Vercel runtime when the stream was already consumed', async () => {
+    const handler = vi.fn(async (request) => new Response(await request.text(), { status: 201 }));
+    const req = {
+      method: 'POST', url: '/api/exams/answer',
+      headers: { host: 'localhost:3000', 'content-type': 'application/json' },
+      body: { attemptId: 'attempt-1', optionId: 'a' },
+      async *[Symbol.asyncIterator]() {},
+    };
+    const res = responseMock();
+    await vercelHandler(handler)(req, res);
+    expect(res.statusCode).toBe(201);
+    expect(res.end.mock.calls[0][0].toString()).toBe('{"attemptId":"attempt-1","optionId":"a"}');
+  });
 });

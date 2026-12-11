@@ -30,6 +30,11 @@ describe('apiRequest', () => {
     await expect(apiRequest('/api/test')).rejects.toThrow('No access');
   });
 
+  it('keeps the response payload so callers can resume an active exam', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('{"error":"Selesaikan ujian.","attemptId":"attempt-1"}', { status: 409 })));
+    await expect(apiRequest('/api/test')).rejects.toMatchObject({ status: 409, data: { attemptId: 'attempt-1' } });
+  });
+
   it('labels algorithm as exam and technology/terms as practice', () => {
     expect(modes.map(({ id, kind }) => [id, kind])).toEqual([
       ['quiz', 'practice'], ['algorithm', 'exam'], ['word', 'practice'],
